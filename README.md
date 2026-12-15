@@ -48,3 +48,11 @@ are filtered. Each customer's changes stay separate until you reload;
 - `Tracker.Core` evaluates the plan and applies edits; `Tracker.Browser` renders the result in WebAssembly. Both use the same policy.
 - Browser checks at 1,280, 375 and 320 pixels cover scenario switching, filtering, a blocked-to-on-track recovery, and keyboard focus after actions remove their buttons.
 - The launch assessment is based on the scenario's fixed date. This is a fictional worksheet, with no customer integrations, server, shared editing, or account.
+
+## Publish on GitHub Pages
+
+The Pages workflow runs the readiness checks and publishes the static Blazor
+output on pushes to `main` and when run manually. In the repository's
+**Settings → Pages**, choose **GitHub Actions** as the source, then check
+**Actions → Publish tracker to GitHub Pages** for the deployment result.
+The app uses relative asset paths so it can load at a project-site subpath.
