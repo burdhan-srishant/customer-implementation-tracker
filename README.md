@@ -33,3 +33,12 @@ To test the static output locally, publish with
 serve `artifacts/browser/wwwroot` over HTTP. With Playwright and Chromium
 installed locally, run `node tests/browser/smoke.mjs`. Set
 `TRACKER_DEMO_URL` if serving at a URL other than `http://127.0.0.1:8737/`.
+
+## Try a launch recovery
+
+Open **Northstar Clinics**, resolve the identity role-mapping blocker, then
+complete single sign-on. The launch moves from **Blocked** to **At risk**
+until the overdue milestone is complete, and customer acceptance testing
+becomes actionable. The status map keeps every stop visible when the details
+are filtered. Each customer's changes stay separate until you reload;
+**Reset this customer** returns just that customer to its starting state.

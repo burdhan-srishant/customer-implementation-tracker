@@ -56,7 +56,39 @@ var checks = new (string Description, Action Check)[]
     ("Completing a blocked sequence out of order is rejected", () =>
         Reject(() => LaunchPolicy.Assess(Plan([required with { Status = MilestoneStatus.Complete, DependsOn = ["prep"] }, prerequisite]), day))),
     ("Unknown blocker target is rejected", () =>
-        Reject(() => LaunchPolicy.Assess(Plan([required], [new("risk", "missing", "Invalid", "QA Lead", false)]), day)))
+        Reject(() => LaunchPolicy.Assess(Plan([required], [new("risk", "missing", "Invalid", "QA Lead", false)]), day))),
+    ("Blocked and waiting work cannot be advanced", () =>
+    {
+        var plan = DemoScenarios.Create()[0];
+        RejectTransition(() => PlanChanges.Advance(plan, "identity", day));
+        RejectTransition(() => PlanChanges.Advance(plan, "uat", day));
+    }),
+    ("Resolving an issue and completing overdue work unlock the next action", () =>
+    {
+        var original = DemoScenarios.Create()[0];
+        var resolved = PlanChanges.Resolve(original, "sso-map");
+        Equal(LaunchReadiness.AtRisk, LaunchPolicy.Assess(resolved, day).Readiness);
+        var complete = PlanChanges.Advance(resolved, "identity", day);
+        Equal(LaunchReadiness.OnTrack, LaunchPolicy.Assess(complete, day).Readiness);
+        Equal("uat", LaunchPolicy.Assess(complete, day).Actionable[0].Id);
+        Equal(false, original.Blockers[0].Resolved);
+        Equal(MilestoneStatus.InProgress, original.Milestones[1].Status);
+    }),
+    ("Planned work must be started before it is completed", () =>
+    {
+        var plan = Plan([required]);
+        var started = PlanChanges.Advance(plan, "gate", day);
+        Equal(MilestoneStatus.InProgress, started.Milestones[0].Status);
+        var completed = PlanChanges.Advance(started, "gate", day);
+        Equal(LaunchReadiness.Ready, LaunchPolicy.Assess(completed, day).Readiness);
+        RejectTransition(() => PlanChanges.Advance(completed, "gate", day));
+    }),
+    ("Unknown transition targets are rejected", () =>
+    {
+        var plan = Plan([required]);
+        Reject(() => PlanChanges.Advance(plan, "missing", day));
+        Reject(() => PlanChanges.Resolve(plan, "missing"));
+    })
 };
 
 foreach (var (description, check) in checks)
@@ -77,4 +109,11 @@ static void Reject(Action action)
     try { action(); }
     catch (ArgumentException) { return; }
     throw new InvalidOperationException("Invalid implementation was accepted.");
+}
+
+static void RejectTransition(Action action)
+{
+    try { action(); }
+    catch (InvalidOperationException) { return; }
+    throw new Exception("Invalid milestone transition was accepted.");
 }

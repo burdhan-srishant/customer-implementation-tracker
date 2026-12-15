@@ -24,7 +24,7 @@
             <aside class="launch-ticket" aria-labelledby="launch-label">
                 <p class="kicker" id="launch-label">Go-live target</p>
                 <time datetime="@Iso(active.LaunchDate)">@active.LaunchDate.ToString("MMM d")</time>
-                <div class="ticket-meta"><span class="flag @Tone">@ReadinessText</span><span>@DaysToLaunch days out</span></div>
+                <div class="ticket-meta" aria-live="polite"><span class="flag @Tone">@ReadinessText</span><span>@DaysToLaunch days out</span></div>
                 <p class="ticket-footer">Demo snapshot · @DemoScenarios.AsOf.ToString("MMM d, yyyy")</p>
             </aside>
         </div>
@@ -40,16 +40,41 @@
                     {
                         var item = active.Milestones[i];
                         <li class="@StageTone(item)">
-                            <a href="@Anchor(item)"><span>@Stop(i)</span><strong>@item.Name</strong><small>@Stage(item)</small></a>
+                            @if (MatchesFilter(item))
+                            {
+                                <a href="@Anchor(item)"><span>@Stop(i)</span><strong>@item.Name</strong><small>@Stage(item)</small></a>
+                            }
+                            else
+                            {
+                                <div class="map-label"><span>@Stop(i)</span><strong>@item.Name</strong><small>@Stage(item)</small></div>
+                            }
                         </li>
                     }
                 </ol>
             </div>
+            <div class="toolbar">
+                <div class="filter">
+                    <label for="milestone-filter">Show milestones</label>
+                    <select id="milestone-filter" @bind="filter">
+                        <option value="@MilestoneFilter.All">All milestones</option>
+                        <option value="@MilestoneFilter.Actionable">Can move now</option>
+                        <option value="@MilestoneFilter.Incomplete">Incomplete</option>
+                        <option value="@MilestoneFilter.Complete">Complete</option>
+                    </select>
+                </div>
+                <button type="button" class="quiet" disabled="@(active == Original)" @onclick="ResetCustomer">Reset this customer</button>
+            </div>
+            <p class="announcement" role="status">@message</p>
+            @if (!active.Milestones.Any(MatchesFilter))
+            {
+                <p class="empty-filter">No milestones match this filter.</p>
+            }
             <ol class="timeline" aria-label="Milestone details">
                 @for (var i = 0; i < active.Milestones.Count; i++)
                 {
                     var item = active.Milestones[i];
-                    <li id="@ElementId(item)" class="@StageTone(item)" tabindex="-1">
+                    if (!MatchesFilter(item)) continue;
+                    <li @key="item.Id" id="@ElementId(item)" class="@StageTone(item)" tabindex="-1">
                         <span class="stop" aria-hidden="true">@Stop(i)</span>
                         <div class="milestone-detail">
                             <h3>@item.Name</h3>
@@ -59,7 +84,14 @@
                                 <p class="dependency">Depends on @string.Join(", ", item.DependsOn.Select(NameOf))</p>
                             }
                         </div>
-                        <span class="flag">@Stage(item)</span>
+                        <div class="row-actions">
+                            <span class="flag">@Stage(item)</span>
+                            @if (CanAdvance(item))
+                            {
+                                var verb = item.Status == MilestoneStatus.Planned ? "Start" : "Complete";
+                                <button type="button" class="step-action" aria-label="@(verb + ": " + item.Name)" @onclick="() => Advance(item)">@verb</button>
+                            }
+                        </div>
                     </li>
                 }
             </ol>
@@ -75,7 +107,17 @@
                     <ol class="mini">
                         @foreach (var item in assessment.Actionable.Take(3))
                         {
-                            <li><a href="@Anchor(item)">@item.Name</a><span>@item.Owner</span></li>
+                            <li>
+                                @if (MatchesFilter(item))
+                                {
+                                    <a href="@Anchor(item)">@item.Name</a>
+                                }
+                                else
+                                {
+                                    <strong>@item.Name</strong>
+                                }
+                                <span>@item.Owner</span>
+                            </li>
                         }
                     </ol>
                 }
@@ -92,7 +134,10 @@
                     <ul class="mini">
                         @foreach (var blocker in active.Blockers.Where(b => !b.Resolved))
                         {
-                            <li><strong>@blocker.Summary</strong><span>@blocker.Owner · @NameOf(blocker.MilestoneId)</span></li>
+                            <li class="blocker-entry">
+                                <div><strong>@blocker.Summary</strong><span>@blocker.Owner · @NameOf(blocker.MilestoneId)</span></div>
+                                <button type="button" class="step-action" aria-label="@("Resolve blocker: " + blocker.Summary)" @onclick="() => Resolve(blocker)">Resolve</button>
+                            </li>
                         }
                     </ul>
                 }
@@ -103,12 +148,17 @@
             </section>
         </div>
     </main>
-    <footer><span>Fictional customer data · No account required</span><a href="https://github.com/burdhan-srishant/customer-implementation-tracker">C# source</a></footer>
+    <footer><span>Fictional customer data · Changes are kept until you reload</span><a href="https://github.com/burdhan-srishant/customer-implementation-tracker">C# source</a></footer>
 </div>
 
 @code {
     private readonly IReadOnlyList<Implementation> scenarios = DemoScenarios.Create();
+    private readonly Dictionary<string, Implementation> workingCopies = new(StringComparer.Ordinal);
+    private enum MilestoneFilter { All, Actionable, Incomplete, Complete }
+    private MilestoneFilter filter = MilestoneFilter.All;
+    private string message = "";
     private Implementation active = default!;
+    private Implementation Original => scenarios.First(s => s.Id == active.Id);
     private LaunchAssessment assessment = default!;
     private int DaysToLaunch => active.LaunchDate.DayNumber - DemoScenarios.AsOf.DayNumber;
     private string Tone => assessment.Readiness.ToString().ToLowerInvariant();
@@ -123,12 +173,45 @@
     private void SwitchCustomer(ChangeEventArgs args)
     {
         var scenario = scenarios.FirstOrDefault(s => s.Id == args.Value?.ToString());
-        if (scenario is not null) Select(scenario);
+        if (scenario is null) return;
+        filter = MilestoneFilter.All;
+        message = "";
+        Select(workingCopies.TryGetValue(scenario.Id, out var edited) ? edited : scenario);
     }
     private void Select(Implementation scenario)
     {
         active = scenario;
         assessment = LaunchPolicy.Assess(active, DemoScenarios.AsOf);
+    }
+
+    private bool CanAdvance(Milestone item) => assessment.Actionable.Any(m => m.Id == item.Id);
+    private bool MatchesFilter(Milestone item) => filter switch
+    {
+        MilestoneFilter.Actionable => CanAdvance(item),
+        MilestoneFilter.Incomplete => item.Status != MilestoneStatus.Complete,
+        MilestoneFilter.Complete => item.Status == MilestoneStatus.Complete,
+        _ => true
+    };
+    private void Advance(Milestone item)
+    {
+        var updated = PlanChanges.Advance(active, item.Id, DemoScenarios.AsOf);
+        workingCopies[active.Id] = updated;
+        Select(updated);
+        message = item.Status == MilestoneStatus.Planned ? $"Started {item.Name}." : $"Completed {item.Name}.";
+    }
+    private void Resolve(Blocker blocker)
+    {
+        var updated = PlanChanges.Resolve(active, blocker.Id);
+        workingCopies[active.Id] = updated;
+        Select(updated);
+        message = $"Resolved blocker for {NameOf(blocker.MilestoneId)}.";
+    }
+    private void ResetCustomer()
+    {
+        workingCopies.Remove(active.Id);
+        Select(Original);
+        filter = MilestoneFilter.All;
+        message = $"Reset {active.Customer} to the original scenario.";
     }
 
     private string NameOf(string id) => active.Milestones.First(m => m.Id == id).Name;
@@ -148,7 +231,7 @@
     {
         if (active.Blockers.Any(b => !b.Resolved && b.MilestoneId == m.Id)) return "blocked";
         if (m.Status == MilestoneStatus.Complete) return "done";
-        if (!assessment.Actionable.Any(a => a.Id == m.Id)) return "waiting";
+        if (!CanAdvance(m)) return "waiting";
         return m.Status == MilestoneStatus.InProgress ? "progress" : "planned";
     }
 }
