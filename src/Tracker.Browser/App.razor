@@ -1,0 +1,154 @@
+<div class="shell">
+    <a class="skip" href="#workspace">Skip to launch plan</a>
+    <header class="mast">
+        <span class="wordmark"><span class="mark" aria-hidden="true">↳</span> Launchline</span>
+        <span class="edition">Customer implementation tracker</span>
+        <a class="portfolio" href="https://burdhan-srishant.github.io/#projects">Portfolio</a>
+    </header>
+    <main id="workspace" tabindex="-1">
+        <div class="overview">
+            <section class="intro" aria-labelledby="customer-heading">
+                <p class="kicker">Implementation brief / @active.Customer</p>
+                <h1 id="customer-heading">@active.Customer</h1>
+                <p class="summary">@active.Summary</p>
+                <div class="customer-picker">
+                    <label for="customer">Switch customer</label>
+                    <select id="customer" value="@active.Id" @onchange="SwitchCustomer">
+                        @foreach (var scenario in scenarios)
+                        {
+                            <option value="@scenario.Id">@scenario.Customer</option>
+                        }
+                    </select>
+                </div>
+            </section>
+            <aside class="launch-ticket" aria-labelledby="launch-label">
+                <p class="kicker" id="launch-label">Go-live target</p>
+                <time datetime="@Iso(active.LaunchDate)">@active.LaunchDate.ToString("MMM d")</time>
+                <div class="ticket-meta"><span class="flag @Tone">@ReadinessText</span><span>@DaysToLaunch days out</span></div>
+                <p class="ticket-footer">Demo snapshot · @DemoScenarios.AsOf.ToString("MMM d, yyyy")</p>
+            </aside>
+        </div>
+
+        <section class="route" aria-labelledby="route-title">
+            <div class="section-head">
+                <div><p class="kicker">01 / route to launch</p><h2 id="route-title">Milestone timeline</h2></div>
+                <div class="progress-label"><strong>@assessment.CompletedRequired / @assessment.TotalRequired</strong> launch gates complete</div>
+            </div>
+            <div class="wayfinder">
+                <ol aria-label="Milestone status map">
+                    @for (var i = 0; i < active.Milestones.Count; i++)
+                    {
+                        var item = active.Milestones[i];
+                        <li class="@StageTone(item)">
+                            <a href="@Anchor(item)"><span>@Stop(i)</span><strong>@item.Name</strong><small>@Stage(item)</small></a>
+                        </li>
+                    }
+                </ol>
+            </div>
+            <ol class="timeline" aria-label="Milestone details">
+                @for (var i = 0; i < active.Milestones.Count; i++)
+                {
+                    var item = active.Milestones[i];
+                    <li id="@ElementId(item)" class="@StageTone(item)" tabindex="-1">
+                        <span class="stop" aria-hidden="true">@Stop(i)</span>
+                        <div class="milestone-detail">
+                            <h3>@item.Name</h3>
+                            <p>@item.Owner <span aria-hidden="true">·</span> Due <time datetime="@Iso(item.DueDate)">@item.DueDate.ToString("MMM d")</time> <span aria-hidden="true">·</span> @(item.Required ? "Required" : "Optional")</p>
+                            @if (item.DependsOn.Count > 0)
+                            {
+                                <p class="dependency">Depends on @string.Join(", ", item.DependsOn.Select(NameOf))</p>
+                            }
+                        </div>
+                        <span class="flag">@Stage(item)</span>
+                    </li>
+                }
+            </ol>
+        </section>
+
+        <div class="dispatch">
+            <section aria-labelledby="dispatch-title">
+                <p class="kicker">02 / dispatch</p>
+                <h2 id="dispatch-title">What moves next</h2>
+                <p>@assessment.Explanation</p>
+                @if (assessment.Actionable.Count > 0)
+                {
+                    <ol class="mini">
+                        @foreach (var item in assessment.Actionable.Take(3))
+                        {
+                            <li><a href="@Anchor(item)">@item.Name</a><span>@item.Owner</span></li>
+                        }
+                    </ol>
+                }
+                else
+                {
+                    <p>No milestones can move forward yet.</p>
+                }
+            </section>
+            <section aria-labelledby="blockers-title">
+                <p class="kicker">03 / escalations</p>
+                <h2 id="blockers-title">Open blockers</h2>
+                @if (active.Blockers.Any(b => !b.Resolved))
+                {
+                    <ul class="mini">
+                        @foreach (var blocker in active.Blockers.Where(b => !b.Resolved))
+                        {
+                            <li><strong>@blocker.Summary</strong><span>@blocker.Owner · @NameOf(blocker.MilestoneId)</span></li>
+                        }
+                    </ul>
+                }
+                else
+                {
+                    <p>No open blockers for this customer.</p>
+                }
+            </section>
+        </div>
+    </main>
+    <footer><span>Fictional customer data · No account required</span><a href="https://github.com/burdhan-srishant/customer-implementation-tracker">C# source</a></footer>
+</div>
+
+@code {
+    private readonly IReadOnlyList<Implementation> scenarios = DemoScenarios.Create();
+    private Implementation active = default!;
+    private LaunchAssessment assessment = default!;
+    private int DaysToLaunch => active.LaunchDate.DayNumber - DemoScenarios.AsOf.DayNumber;
+    private string Tone => assessment.Readiness.ToString().ToLowerInvariant();
+    private string ReadinessText => assessment.Readiness switch
+    {
+        LaunchReadiness.AtRisk => "At risk",
+        LaunchReadiness.OnTrack => "On track",
+        _ => assessment.Readiness.ToString()
+    };
+
+    protected override void OnInitialized() => Select(scenarios[0]);
+    private void SwitchCustomer(ChangeEventArgs args)
+    {
+        var scenario = scenarios.FirstOrDefault(s => s.Id == args.Value?.ToString());
+        if (scenario is not null) Select(scenario);
+    }
+    private void Select(Implementation scenario)
+    {
+        active = scenario;
+        assessment = LaunchPolicy.Assess(active, DemoScenarios.AsOf);
+    }
+
+    private string NameOf(string id) => active.Milestones.First(m => m.Id == id).Name;
+    private static string Iso(DateOnly date) => date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+    private static string Stop(int index) => (index + 1).ToString("00");
+    private static string ElementId(Milestone item) => "milestone-" + item.Id;
+    private static string Anchor(Milestone item) => "#" + ElementId(item);
+    private string Stage(Milestone m) => StageTone(m) switch
+    {
+        "blocked" => "Blocked",
+        "done" => "Complete",
+        "waiting" => "Waiting",
+        "progress" => "In progress",
+        _ => "Planned"
+    };
+    private string StageTone(Milestone m)
+    {
+        if (active.Blockers.Any(b => !b.Resolved && b.MilestoneId == m.Id)) return "blocked";
+        if (m.Status == MilestoneStatus.Complete) return "done";
+        if (!assessment.Actionable.Any(a => a.Id == m.Id)) return "waiting";
+        return m.Status == MilestoneStatus.InProgress ? "progress" : "planned";
+    }
+}
