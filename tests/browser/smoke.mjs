@@ -3,9 +3,12 @@ import { chromium } from 'playwright';
 
 const url = process.env.TRACKER_DEMO_URL ?? 'http://127.0.0.1:8737/';
 const browser = await chromium.launch({ executablePath: process.env.TRACKER_BROWSER_EXECUTABLE || undefined });
+const assertFocus = async (page, id) => {
+  await page.waitForFunction(expected => document.activeElement?.id === expected, id);
+};
 try {
-  for (const width of [1280, 375]) {
-    const page = await browser.newPage({ viewport: { width, height: 840 }, reducedMotion: 'reduce' });
+  for (const width of [1280, 375, 320]) {
+    const page = await browser.newPage({ viewport: { width, height: 840 }, reducedMotion: 'reduce', hasTouch: width < 500 });
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     page.on('response', response => {
@@ -21,11 +24,18 @@ try {
     await page.getByRole('link', { name: /03 Customer acceptance testing/ }).click();
     assert.equal(new URL(page.url()).hash, '#milestone-uat');
     assert.equal(await page.getByRole('button', { name: 'Complete: Configure single sign-on' }).count(), 0);
-    await page.getByRole('button', { name: /Resolve blocker:/ }).click();
+    assert.equal(await page.locator('#milestone-identity .overdue-label').innerText(), 'Overdue launch gate');
+    const resolve = page.getByRole('button', { name: /Resolve blocker:/ });
+    await resolve.focus();
+    await resolve.press('Enter');
+    await assertFocus(page, 'blockers-title');
     assert.match(await ticket.innerText(), /At risk/);
     await page.getByLabel('Show milestones').selectOption('Actionable');
     assert.equal(await page.locator('#milestone-uat').count(), 0);
-    await page.getByRole('button', { name: 'Complete: Configure single sign-on' }).click();
+    const complete = page.getByRole('button', { name: 'Complete: Configure single sign-on' });
+    await complete.focus();
+    await complete.press('Enter');
+    await assertFocus(page, 'milestone-filter');
     assert.match(await ticket.innerText(), /On track/);
     await page.getByRole('button', { name: 'Start: Customer acceptance testing' }).click();
     assert.equal(await page.locator('#milestone-uat .flag').innerText(), 'In progress');
@@ -43,7 +53,10 @@ try {
     await page.getByLabel('Switch customer').selectOption('northstar');
     assert.match(await ticket.innerText(), /On track/);
     assert.equal(await page.locator('#milestone-uat .flag').innerText(), 'In progress');
-    await page.getByRole('button', { name: 'Reset this customer' }).click();
+    const reset = page.getByRole('button', { name: 'Reset this customer' });
+    await reset.focus();
+    await reset.press('Enter');
+    await assertFocus(page, 'milestone-filter');
     assert.match(await ticket.innerText(), /Blocked/);
     assert.equal(await page.locator('#milestone-uat .flag').innerText(), 'Waiting');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);

@@ -55,7 +55,7 @@
             <div class="toolbar">
                 <div class="filter">
                     <label for="milestone-filter">Show milestones</label>
-                    <select id="milestone-filter" @bind="filter">
+                    <select id="milestone-filter" @ref="filterControl" @bind="filter">
                         <option value="@MilestoneFilter.All">All milestones</option>
                         <option value="@MilestoneFilter.Actionable">Can move now</option>
                         <option value="@MilestoneFilter.Incomplete">Incomplete</option>
@@ -79,6 +79,10 @@
                         <div class="milestone-detail">
                             <h3>@item.Name</h3>
                             <p>@item.Owner <span aria-hidden="true">·</span> Due <time datetime="@Iso(item.DueDate)">@item.DueDate.ToString("MMM d")</time> <span aria-hidden="true">·</span> @(item.Required ? "Required" : "Optional")</p>
+                            @if (assessment.Overdue.Any(m => m.Id == item.Id))
+                            {
+                                <p class="overdue-label">Overdue launch gate</p>
+                            }
                             @if (item.DependsOn.Count > 0)
                             {
                                 <p class="dependency">Depends on @string.Join(", ", item.DependsOn.Select(NameOf))</p>
@@ -128,7 +132,7 @@
             </section>
             <section aria-labelledby="blockers-title">
                 <p class="kicker">03 / escalations</p>
-                <h2 id="blockers-title">Open blockers</h2>
+                <h2 id="blockers-title" tabindex="-1" @ref="blockersHeading">Open blockers</h2>
                 @if (active.Blockers.Any(b => !b.Resolved))
                 {
                     <ul class="mini">
@@ -157,6 +161,16 @@
     private enum MilestoneFilter { All, Actionable, Incomplete, Complete }
     private MilestoneFilter filter = MilestoneFilter.All;
     private string message = "";
+    private ElementReference filterControl;
+    private ElementReference blockersHeading;
+    private ElementReference? focusAfterRender;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (focusAfterRender is not { } target) return;
+        focusAfterRender = null;
+        await target.FocusAsync();
+    }
     private Implementation active = default!;
     private Implementation Original => scenarios.First(s => s.Id == active.Id);
     private LaunchAssessment assessment = default!;
@@ -197,6 +211,7 @@
         var updated = PlanChanges.Advance(active, item.Id, DemoScenarios.AsOf);
         workingCopies[active.Id] = updated;
         Select(updated);
+        if (item.Status == MilestoneStatus.InProgress) focusAfterRender = filterControl;
         message = item.Status == MilestoneStatus.Planned ? $"Started {item.Name}." : $"Completed {item.Name}.";
     }
     private void Resolve(Blocker blocker)
@@ -204,6 +219,7 @@
         var updated = PlanChanges.Resolve(active, blocker.Id);
         workingCopies[active.Id] = updated;
         Select(updated);
+        focusAfterRender = blockersHeading;
         message = $"Resolved blocker for {NameOf(blocker.MilestoneId)}.";
     }
     private void ResetCustomer()
@@ -211,6 +227,7 @@
         workingCopies.Remove(active.Id);
         Select(Original);
         filter = MilestoneFilter.All;
+        focusAfterRender = filterControl;
         message = $"Reset {active.Customer} to the original scenario.";
     }
 

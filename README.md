@@ -42,3 +42,9 @@ until the overdue milestone is complete, and customer acceptance testing
 becomes actionable. The status map keeps every stop visible when the details
 are filtered. Each customer's changes stay separate until you reload;
 **Reset this customer** returns just that customer to its starting state.
+
+## What the demo checks
+
+- `Tracker.Core` evaluates the plan and applies edits; `Tracker.Browser` renders the result in WebAssembly. Both use the same policy.
+- Browser checks at 1,280, 375 and 320 pixels cover scenario switching, filtering, a blocked-to-on-track recovery, and keyboard focus after actions remove their buttons.
+- The launch assessment is based on the scenario's fixed date. This is a fictional worksheet, with no customer integrations, server, shared editing, or account.

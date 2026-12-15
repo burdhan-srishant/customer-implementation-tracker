@@ -95,3 +95,9 @@ footer{border-top:1px solid var(--line);border-bottom:0;color:var(--muted);margi
   .row-actions{display:grid;justify-items:end}
   .map-label{display:grid;grid-template-columns:1.7rem minmax(0,1fr) auto;gap:.4rem}
 }
+
+.milestone-detail .overdue-label{color:var(--deep);font-weight:750}
+@media(pointer:coarse){
+ .step-action,.quiet,select{min-height:44px}
+ .wayfinder a{min-height:44px}
+}
